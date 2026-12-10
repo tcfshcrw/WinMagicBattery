@@ -12,6 +12,7 @@ namespace MagicKeyboardMonitor
         private BatteryMonitor? _batteryMonitor;
         private DashboardWindow? _dashboardWindow; // 宣告儀表板視窗
         private int _currentBatteryLevel = -1;     // 記住當前電量
+        private bool _hasNotifiedLowBattery = false;
         private Icon? _appIcon;
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -74,12 +75,22 @@ namespace MagicKeyboardMonitor
 
         public void StartBatteryMonitor(int targetPid)
         {
+            _hasNotifiedLowBattery = false;
             _batteryMonitor?.StopMonitoring();
             _batteryMonitor = new BatteryMonitor();
             _batteryMonitor.OnBatteryUpdated += UpdateTrayText;
             _batteryMonitor.OnDeviceLost += ShowDeviceLost;
 
             Task.Run(() => _batteryMonitor.StartMonitoringAsync(targetPid));
+        }
+
+        public void RefreshNotificationState()
+        {
+            _hasNotifiedLowBattery = false;
+            if (_currentBatteryLevel >= 0)
+            {
+                UpdateTrayText(_currentBatteryLevel);
+            }
         }
 
         // 更新電量邏輯 (只更新文字與儀表板，不再畫圖)
@@ -95,12 +106,40 @@ namespace MagicKeyboardMonitor
                 {
                     _dashboardWindow.UpdateBattery(batteryLevel);
                 }
+
+                CheckLowBatteryNotification(batteryLevel);
             });
+        }
+
+        private void CheckLowBatteryNotification(int batteryLevel)
+        {
+            bool isEnabled = APP.Properties.Settings.Default.EnableLowBatteryNotification;
+            if (!isEnabled)
+            {
+                _hasNotifiedLowBattery = false;
+                return;
+            }
+
+            int threshold = APP.Properties.Settings.Default.LowBatteryThreshold;
+            if (batteryLevel <= threshold && !_hasNotifiedLowBattery)
+            {
+                _hasNotifiedLowBattery = true;
+                _notifyIcon?.ShowBalloonTip(
+                    5000,
+                    "Magic Keyboard Low Battery",
+                    $"Battery is at {batteryLevel}% (threshold: {threshold}%).",
+                    ToolTipIcon.Warning);
+            }
+            else if (batteryLevel > Math.Min(100, threshold + 5) || batteryLevel == 100)
+            {
+                _hasNotifiedLowBattery = false;
+            }
         }
 
         private void ShowDeviceLost()
         {
             _currentBatteryLevel = -1;
+            _hasNotifiedLowBattery = false;
             Dispatcher.Invoke(() =>
             {
                 if (_notifyIcon != null) _notifyIcon.Text = "Magic Keyboard: Disconnected";

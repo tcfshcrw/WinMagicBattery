@@ -1,0 +1,61 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Compute version (YY.Week.DayInWeek)
+        shell: pwsh
+        run: |
+          $tz = [System.TimeZoneInfo]::FindSystemTimeZoneById("Taipei Standard Time")
+          $now = [System.TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $tz)
+          $isoYear = [System.Globalization.ISOWeek]::GetYear($now)
+          $isoWeek = [System.Globalization.ISOWeek]::GetWeekOfYear($now)
+          $dayInWeek = if ($now.DayOfWeek -eq [DayOfWeek]::Sunday) { 7 } else { [int]$now.DayOfWeek }
+          $version = "{0:D2}.{1:D2}.{2:D2}" -f ($isoYear % 100), $isoWeek, $dayInWeek
+          $tag = "v$version"
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Computed version: $version (tag: $tag)"
+
+      - name: Publish application
+        shell: pwsh
+        run: |
+          dotnet publish APP/APP.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained false `
+            -p:PublishSingleFile=true `
+            -p:Version=$env:VERSION `
+            -o ./publish
+
+      - name: Package release archive
+        shell: pwsh
+        run: |
+          Compress-Archive -Path ./publish/* -DestinationPath "./WinMagicBattery-$env:TAG-win-x64.zip" -Force
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: WinMagicBattery ${{ env.TAG }}
+          files: WinMagicBattery-${{ env.TAG }}-win-x64.zip
+          generate_release_notes: true

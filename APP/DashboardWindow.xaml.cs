@@ -31,8 +31,9 @@ namespace MagicKeyboardMonitor
             {
                 BatteryLevelText.Text = $"{batteryLevel}%";
 
-                // 電量大於 20% 顯示綠色 (#4ADE80)，否則顯示紅色 (#F87171)
-                string colorHex = batteryLevel > 20 ? "#4ADE80" : "#F87171";
+                // 電量大於設定門檻顯示綠色 (#4ADE80)，否則顯示紅色 (#F87171)
+                int threshold = APP.Properties.Settings.Default.LowBatteryThreshold;
+                string colorHex = batteryLevel > threshold ? "#4ADE80" : "#F87171";
                 BatteryLevelText.Foreground = (System.Windows.Media.Brush)brushConverter.ConvertFromString(colorHex)!;
             }
             else

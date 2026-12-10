@@ -34,5 +34,29 @@ namespace APP.Properties {
                 this["TargetPid"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool EnableLowBatteryNotification {
+            get {
+                return ((bool)(this["EnableLowBatteryNotification"]));
+            }
+            set {
+                this["EnableLowBatteryNotification"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("20")]
+        public int LowBatteryThreshold {
+            get {
+                return ((int)(this["LowBatteryThreshold"]));
+            }
+            set {
+                this["LowBatteryThreshold"] = value;
+            }
+        }
     }
 }

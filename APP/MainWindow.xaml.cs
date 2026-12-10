@@ -17,6 +17,9 @@ namespace MagicKeyboardMonitor
             // 視窗一載入，就開始掃描設備
             LoadDevices();
 
+            // 載入低電量通知設定
+            LoadNotificationSettings();
+
             // 視窗載入時，檢查目前是否已經設定為開機啟動
             using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, false))
             {
@@ -50,8 +53,10 @@ namespace MagicKeyboardMonitor
                 DeviceComboBox.ItemsSource = displayDevices;
                 // 設定下拉選單要顯示模型中的哪一個字串
                 DeviceComboBox.DisplayMemberPath = "DisplayName";
-                // 預設選擇第一個
-                DeviceComboBox.SelectedIndex = 0;
+                // 預設選擇先前儲存的裝置，若無則選擇第一個
+                int savedPid = APP.Properties.Settings.Default.TargetPid;
+                int savedIndex = displayDevices.FindIndex(d => d.ProductId == savedPid);
+                DeviceComboBox.SelectedIndex = savedIndex >= 0 ? savedIndex : 0;
 
                 StatusText.Text = $"Scan complete! Found {displayDevices.Count} Apple device(s).";
             }
@@ -59,44 +64,82 @@ namespace MagicKeyboardMonitor
             {
                 StatusText.Text = "No Apple devices found. Check Bluetooth/USB connection.";
                 DeviceComboBox.IsEnabled = false;
-                SaveButton.IsEnabled = false;
+            }
+        }
+
+        private void LoadNotificationSettings()
+        {
+            int threshold = Math.Clamp(APP.Properties.Settings.Default.LowBatteryThreshold, 5, 50);
+            ThresholdSlider.Value = threshold;
+            ThresholdValueText.Text = $"{threshold}%";
+
+            bool isEnabled = APP.Properties.Settings.Default.EnableLowBatteryNotification;
+            LowBatteryNotifyCheckBox.IsChecked = isEnabled;
+            ThresholdPanel.IsEnabled = isEnabled;
+        }
+
+        private void LowBatteryNotifyCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (ThresholdPanel != null)
+            {
+                ThresholdPanel.IsEnabled = LowBatteryNotifyCheckBox.IsChecked == true;
+            }
+        }
+
+        private void ThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (ThresholdValueText != null)
+            {
+                ThresholdValueText.Text = $"{(int)e.NewValue}%";
             }
         }
 
         // 點擊儲存按鈕的事件
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            // 1. 儲存低電量通知與門檻設定
+            APP.Properties.Settings.Default.EnableLowBatteryNotification = LowBatteryNotifyCheckBox.IsChecked == true;
+            APP.Properties.Settings.Default.LowBatteryThreshold = (int)ThresholdSlider.Value;
+
+            // 2. 若有選擇裝置，將 PID 存入 Windows 設定檔
+            int? selectedPid = null;
             if (DeviceComboBox.SelectedItem is AppleDeviceModel selectedDevice)
             {
-                int targetPid = selectedDevice.ProductId;
+                selectedPid = selectedDevice.ProductId;
+                APP.Properties.Settings.Default.TargetPid = selectedPid.Value;
+            }
 
-                // 1. 將 PID 存入 Windows 設定檔
-                APP.Properties.Settings.Default.TargetPid = targetPid;
-                APP.Properties.Settings.Default.Save();
+            APP.Properties.Settings.Default.Save();
 
-                // 處理開機自動啟動的邏輯
-                using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, true))
+            // 3. 處理開機自動啟動的邏輯
+            using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, true))
+            {
+                if (key != null)
                 {
-                    if (key != null)
+                    if (AutoStartCheckBox.IsChecked == true)
                     {
-                        if (AutoStartCheckBox.IsChecked == true)
-                        {
-                            // 打勾：把目前程式的絕對路徑寫入登錄檔
-                            key.SetValue(AppName, Environment.ProcessPath!);
-                        }
-                        else
-                        {
-                            // 沒打勾：從登錄檔中刪除，取消開機啟動
-                            key.DeleteValue(AppName, false);
-                        }
+                        // 打勾：把目前程式的絕對路徑寫入登錄檔
+                        key.SetValue(AppName, Environment.ProcessPath!);
+                    }
+                    else
+                    {
+                        // 沒打勾：從登錄檔中刪除，取消開機啟動
+                        key.DeleteValue(AppName, false);
                     }
                 }
-
-                // 3. 啟動背景監控
-                var app = (App)System.Windows.Application.Current;
-                app.StartBatteryMonitor(targetPid);
-                this.Close();
             }
+
+            // 4. 更新監控或重新套用通知門檻
+            var app = (App)System.Windows.Application.Current;
+            if (selectedPid.HasValue)
+            {
+                app.StartBatteryMonitor(selectedPid.Value);
+            }
+            else
+            {
+                app.RefreshNotificationState();
+            }
+            this.Close();
         }
     }
 }
