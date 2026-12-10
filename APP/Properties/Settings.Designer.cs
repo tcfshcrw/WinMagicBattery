@@ -58,5 +58,41 @@ namespace APP.Properties {
                 this["LowBatteryThreshold"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool EnableAirPodsMonitor {
+            get {
+                return ((bool)(this["EnableAirPodsMonitor"]));
+            }
+            set {
+                this["EnableAirPodsMonitor"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("-65")]
+        public int AirPodsRssiThreshold {
+            get {
+                return ((int)(this["AirPodsRssiThreshold"]));
+            }
+            set {
+                this["AirPodsRssiThreshold"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool EnableConnectNotification {
+            get {
+                return ((bool)(this["EnableConnectNotification"]));
+            }
+            set {
+                this["EnableConnectNotification"] = value;
+            }
+        }
     }
 }

@@ -9,6 +9,7 @@ namespace MagicKeyboardMonitor
         public DashboardWindow()
         {
             InitializeComponent();
+            SizeChanged += (_, _) => PositionAtBottomRight();
             PositionAtBottomRight();
         }
 
@@ -16,9 +17,9 @@ namespace MagicKeyboardMonitor
         private void PositionAtBottomRight()
         {
             var workArea = SystemParameters.WorkArea;
-            // 扣除掉陰影的 Margin，稍微往上往左移一點
+            double height = double.IsNaN(this.ActualHeight) || this.ActualHeight <= 0 ? this.Height : this.ActualHeight;
             this.Left = workArea.Right - this.Width;
-            this.Top = workArea.Bottom - this.Height;
+            this.Top = workArea.Bottom - height;
         }
 
         // 供外部呼叫更新電量的方法
@@ -41,6 +42,64 @@ namespace MagicKeyboardMonitor
                 BatteryLevelText.Text = "Disconnected";
                 BatteryLevelText.Foreground = (System.Windows.Media.Brush)brushConverter.ConvertFromString("#F87171")!;
             }
+        }
+
+        public void UpdateAirPods(AirPodsState? state, bool isMonitorEnabled)
+        {
+            AirPodsSection.Visibility = isMonitorEnabled ? Visibility.Visible : Visibility.Collapsed;
+            if (!isMonitorEnabled)
+            {
+                return;
+            }
+
+            var brushConverter = new System.Windows.Media.BrushConverter();
+            int threshold = APP.Properties.Settings.Default.LowBatteryThreshold;
+
+            if (state == null)
+            {
+                AirPodsModelText.Text = "AirPods";
+                AirPodsDualPanel.Visibility = Visibility.Collapsed;
+                AirPodsSinglePanel.Visibility = Visibility.Visible;
+                AirPodsSingleText.Text = "Waiting...";
+                AirPodsSingleText.Foreground = (System.Windows.Media.Brush)brushConverter.ConvertFromString("#A0AAB5")!;
+                return;
+            }
+
+            AirPodsModelText.Text = state.ModelName;
+
+            if (state.IsSinglePod)
+            {
+                AirPodsDualPanel.Visibility = Visibility.Collapsed;
+                AirPodsSinglePanel.Visibility = Visibility.Visible;
+                ApplyPodText(AirPodsSingleText, state.SinglePodBattery, state.IsLeftCharging || state.IsRightCharging, threshold, brushConverter);
+            }
+            else
+            {
+                AirPodsSinglePanel.Visibility = Visibility.Collapsed;
+                AirPodsDualPanel.Visibility = Visibility.Visible;
+                ApplyPodText(AirPodsLeftText, state.LeftBattery, state.IsLeftCharging, threshold, brushConverter);
+                ApplyPodText(AirPodsRightText, state.RightBattery, state.IsRightCharging, threshold, brushConverter);
+                ApplyPodText(AirPodsCaseText, state.CaseBattery, state.IsCaseCharging, threshold, brushConverter);
+            }
+        }
+
+        private static void ApplyPodText(
+            System.Windows.Controls.TextBlock target,
+            int? battery,
+            bool isCharging,
+            int threshold,
+            System.Windows.Media.BrushConverter brushConverter)
+        {
+            if (!battery.HasValue)
+            {
+                target.Text = "--";
+                target.Foreground = (System.Windows.Media.Brush)brushConverter.ConvertFromString("#A0AAB5")!;
+                return;
+            }
+
+            target.Text = isCharging ? $"{battery.Value}%⚡" : $"{battery.Value}%";
+            string colorHex = battery.Value > threshold || isCharging ? "#4ADE80" : "#F87171";
+            target.Foreground = (System.Windows.Media.Brush)brushConverter.ConvertFromString(colorHex)!;
         }
 
         // 當視窗失去焦點（使用者點了其他地方）時，自動隱藏視窗

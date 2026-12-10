@@ -17,8 +17,9 @@ namespace MagicKeyboardMonitor
             // 視窗一載入，就開始掃描設備
             LoadDevices();
 
-            // 載入低電量通知設定
+            // 載入低電量通知設定與 AirPods 設定
             LoadNotificationSettings();
+            LoadAirPodsSettings();
 
             // 視窗載入時，檢查目前是否已經設定為開機啟動
             using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, false))
@@ -69,6 +70,8 @@ namespace MagicKeyboardMonitor
 
         private void LoadNotificationSettings()
         {
+            ConnectNotifyCheckBox.IsChecked = APP.Properties.Settings.Default.EnableConnectNotification;
+
             int threshold = Math.Clamp(APP.Properties.Settings.Default.LowBatteryThreshold, 5, 50);
             ThresholdSlider.Value = threshold;
             ThresholdValueText.Text = $"{threshold}%";
@@ -94,12 +97,42 @@ namespace MagicKeyboardMonitor
             }
         }
 
+        private void LoadAirPodsSettings()
+        {
+            int rssi = Math.Clamp(APP.Properties.Settings.Default.AirPodsRssiThreshold, -90, -40);
+            RssiSlider.Value = rssi;
+            RssiValueText.Text = $"{rssi} dBm";
+
+            bool isEnabled = APP.Properties.Settings.Default.EnableAirPodsMonitor;
+            AirPodsMonitorCheckBox.IsChecked = isEnabled;
+            AirPodsRssiPanel.IsEnabled = isEnabled;
+        }
+
+        private void AirPodsMonitorCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (AirPodsRssiPanel != null)
+            {
+                AirPodsRssiPanel.IsEnabled = AirPodsMonitorCheckBox.IsChecked == true;
+            }
+        }
+
+        private void RssiSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (RssiValueText != null)
+            {
+                RssiValueText.Text = $"{(int)e.NewValue} dBm";
+            }
+        }
+
         // 點擊儲存按鈕的事件
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
-            // 1. 儲存低電量通知與門檻設定
+            // 1. 儲存低電量通知與 AirPods 設定
+            APP.Properties.Settings.Default.EnableConnectNotification = ConnectNotifyCheckBox.IsChecked == true;
             APP.Properties.Settings.Default.EnableLowBatteryNotification = LowBatteryNotifyCheckBox.IsChecked == true;
             APP.Properties.Settings.Default.LowBatteryThreshold = (int)ThresholdSlider.Value;
+            APP.Properties.Settings.Default.EnableAirPodsMonitor = AirPodsMonitorCheckBox.IsChecked == true;
+            APP.Properties.Settings.Default.AirPodsRssiThreshold = (int)RssiSlider.Value;
 
             // 2. 若有選擇裝置，將 PID 存入 Windows 設定檔
             int? selectedPid = null;
@@ -129,7 +162,7 @@ namespace MagicKeyboardMonitor
                 }
             }
 
-            // 4. 更新監控或重新套用通知門檻
+            // 4. 更新監控或重新套用通知門檻與 AirPods 設定
             var app = (App)System.Windows.Application.Current;
             if (selectedPid.HasValue)
             {
@@ -139,6 +172,7 @@ namespace MagicKeyboardMonitor
             {
                 app.RefreshNotificationState();
             }
+            app.ApplyAirPodsSettings();
             this.Close();
         }
     }
