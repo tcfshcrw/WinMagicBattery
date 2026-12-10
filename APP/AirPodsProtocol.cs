@@ -102,16 +102,41 @@ namespace MagicKeyboardMonitor
             bool isLidOpened = (data[8] & 0x08) == 0;
             bool isSinglePod = modelId is 0x200A or 0x201F or 0x202D;
 
+            int? finalLeftBattery;
+            int? finalRightBattery;
+            bool finalLeftCharging;
+            bool finalRightCharging;
+
+            if (isSinglePod)
+            {
+                // AirPods Max is a single headset: one nibble holds the battery while the unused slot may be 0 or 15.
+                int? currBat = ToBatteryPercent(curr);
+                int? anotBat = ToBatteryPercent(anot);
+                int? headsetBat = (currBat is > 0) ? currBat : (anotBat is > 0 ? anotBat : (currBat ?? anotBat));
+
+                finalLeftBattery = headsetBat;
+                finalRightBattery = null;
+                finalLeftCharging = currCharging || anotCharging;
+                finalRightCharging = false;
+            }
+            else
+            {
+                finalLeftBattery = ToBatteryPercent(leftRaw);
+                finalRightBattery = ToBatteryPercent(rightRaw);
+                finalLeftCharging = leftCharging;
+                finalRightCharging = rightCharging;
+            }
+
             state = new AirPodsState
             {
                 ModelId = modelId,
                 ModelName = modelName,
                 IsSinglePod = isSinglePod,
-                LeftBattery = ToBatteryPercent(leftRaw),
-                RightBattery = ToBatteryPercent(rightRaw),
+                LeftBattery = finalLeftBattery,
+                RightBattery = finalRightBattery,
                 CaseBattery = isSinglePod ? null : ToBatteryPercent(caseVal),
-                IsLeftCharging = leftCharging,
-                IsRightCharging = rightCharging,
+                IsLeftCharging = finalLeftCharging,
+                IsRightCharging = finalRightCharging,
                 IsCaseCharging = !isSinglePod && caseCharging,
                 IsLidOpened = isLidOpened,
                 Rssi = rssi,
