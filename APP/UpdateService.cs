@@ -141,7 +141,8 @@ namespace MagicKeyboardMonitor
             ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
 
             string targetDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string exePath = Environment.ProcessPath ?? Path.Combine(targetDir, "APP.exe");
+            string preferredExe = Path.Combine(targetDir, "WinMagicBattery.exe");
+            string fallbackExe = Environment.ProcessPath ?? preferredExe;
             int currentPid = Environment.ProcessId;
 
             string script = $@"
@@ -149,7 +150,11 @@ $ErrorActionPreference = 'SilentlyContinue'
 Wait-Process -Id {currentPid} -Timeout 15
 Start-Sleep -Milliseconds 500
 Copy-Item -Path '{EscapePsSingleQuotes(extractDir)}\*' -Destination '{EscapePsSingleQuotes(targetDir)}' -Recurse -Force
-Start-Process -FilePath '{EscapePsSingleQuotes(exePath)}'
+if (Test-Path '{EscapePsSingleQuotes(preferredExe)}') {{
+    Start-Process -FilePath '{EscapePsSingleQuotes(preferredExe)}'
+}} else {{
+    Start-Process -FilePath '{EscapePsSingleQuotes(fallbackExe)}'
+}}
 Start-Sleep -Seconds 2
 Remove-Item -Path '{EscapePsSingleQuotes(updateRoot)}' -Recurse -Force
 ";
