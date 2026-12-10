@@ -40,6 +40,7 @@ namespace MagicKeyboardMonitor
 
             // 綁定右鍵選單
             var contextMenu = new ContextMenuStrip();
+            contextMenu.Items.Add("Check for Updates", null, OnCheckUpdateClicked);
             contextMenu.Items.Add("Settings", null, OnSettingsClicked);
             contextMenu.Items.Add("-");
             contextMenu.Items.Add("Exit", null, OnExitClicked);
@@ -56,6 +57,15 @@ namespace MagicKeyboardMonitor
             }
 
             ApplyAirPodsSettings();
+
+            if (APP.Properties.Settings.Default.AutoCheckUpdate)
+            {
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(5000);
+                    await CheckForUpdatesAsync(isManual: false);
+                });
+            }
         }
 
         // 捕捉點擊事件
@@ -237,8 +247,8 @@ namespace MagicKeyboardMonitor
             _lastKeyboardConnectNotifyUtc = now;
             _notifyIcon?.ShowBalloonTip(
                 4000,
-                "Magic Keyboard Connected",
-                $"Battery: {batteryLevel}%",
+                "WinMagicBattery",
+                $"Magic Keyboard Connected — Battery: {batteryLevel}%",
                 ToolTipIcon.Info);
         }
 
@@ -256,8 +266,8 @@ namespace MagicKeyboardMonitor
 
             _notifyIcon?.ShowBalloonTip(
                 4000,
-                $"{state.ModelName} Connected",
-                detail,
+                "WinMagicBattery",
+                $"{state.ModelName} Connected — {detail}",
                 ToolTipIcon.Info);
         }
 
@@ -276,8 +286,8 @@ namespace MagicKeyboardMonitor
                 _hasNotifiedLowBattery = true;
                 _notifyIcon?.ShowBalloonTip(
                     5000,
-                    "Magic Keyboard Low Battery",
-                    $"Battery is at {batteryLevel}% (threshold: {threshold}%).",
+                    "WinMagicBattery",
+                    $"Magic Keyboard Low Battery — {batteryLevel}% (threshold: {threshold}%)",
                     ToolTipIcon.Warning);
                 return true;
             }
@@ -308,8 +318,8 @@ namespace MagicKeyboardMonitor
 
                 _notifyIcon?.ShowBalloonTip(
                     5000,
-                    $"{state.ModelName} Low Battery",
-                    $"{detail} (threshold: {threshold}%).",
+                    "WinMagicBattery",
+                    $"{state.ModelName} Low Battery — {detail} (threshold: {threshold}%)",
                     ToolTipIcon.Warning);
                 return true;
             }
@@ -335,12 +345,101 @@ namespace MagicKeyboardMonitor
             });
         }
 
+        private async void OnCheckUpdateClicked(object? sender, EventArgs e)
+        {
+            await CheckForUpdatesAsync(isManual: true);
+        }
+
+        public async Task CheckForUpdatesAsync(bool isManual)
+        {
+            var result = await UpdateService.CheckForUpdateAsync();
+
+            if (!string.IsNullOrEmpty(result.ErrorMessage))
+            {
+                if (isManual)
+                {
+                    Dispatcher.Invoke(() => System.Windows.MessageBox.Show(
+                        $"Failed to check for updates:\n{result.ErrorMessage}",
+                        "WinMagicBattery",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning));
+                }
+                return;
+            }
+
+            if (!result.IsUpdateAvailable)
+            {
+                if (isManual)
+                {
+                    Dispatcher.Invoke(() => System.Windows.MessageBox.Show(
+                        $"You are using the latest version (v{result.CurrentVersion}).",
+                        "WinMagicBattery",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information));
+                }
+                return;
+            }
+
+            bool shouldUpdate = Dispatcher.Invoke(() =>
+            {
+                var answer = System.Windows.MessageBox.Show(
+                    $"A new version is available!\n\nCurrent: v{result.CurrentVersion}\nLatest: v{result.LatestVersion}\n\nDownload and install now?",
+                    "WinMagicBattery Update",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information);
+                return answer == MessageBoxResult.Yes;
+            });
+
+            if (!shouldUpdate)
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(result.DownloadUrl))
+            {
+                Dispatcher.Invoke(() => System.Windows.MessageBox.Show(
+                    "No release archive was found for this version. Please download manually from GitHub Releases.",
+                    "WinMagicBattery",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning));
+                return;
+            }
+
+            try
+            {
+                Dispatcher.Invoke(() => _notifyIcon?.ShowBalloonTip(
+                    3000,
+                    "WinMagicBattery",
+                    $"Downloading update v{result.LatestVersion}...",
+                    ToolTipIcon.Info));
+
+                bool launched = await UpdateService.DownloadAndLaunchUpdaterAsync(result.DownloadUrl);
+                if (launched)
+                {
+                    Dispatcher.Invoke(ShutdownApplication);
+                }
+            }
+            catch (Exception ex)
+            {
+                Dispatcher.Invoke(() => System.Windows.MessageBox.Show(
+                    $"Failed to apply update:\n{ex.Message}",
+                    "WinMagicBattery",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error));
+            }
+        }
+
         private void OnSettingsClicked(object? sender, EventArgs e)
         {
             new MainWindow().Show();
         }
 
         private void OnExitClicked(object? sender, EventArgs e)
+        {
+            ShutdownApplication();
+        }
+
+        private void ShutdownApplication()
         {
             _batteryMonitor?.StopMonitoring();
             _airPodsMonitor?.Dispose();

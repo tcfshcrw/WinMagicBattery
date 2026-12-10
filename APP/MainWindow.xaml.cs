@@ -20,6 +20,8 @@ namespace MagicKeyboardMonitor
             // 載入低電量通知設定與 AirPods 設定
             LoadNotificationSettings();
             LoadAirPodsSettings();
+            AutoCheckUpdateCheckBox.IsChecked = APP.Properties.Settings.Default.AutoCheckUpdate;
+            VersionText.Text = $"Version: v{UpdateService.GetCurrentVersionString()}";
 
             // 視窗載入時，檢查目前是否已經設定為開機啟動
             using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, false))
@@ -124,10 +126,27 @@ namespace MagicKeyboardMonitor
             }
         }
 
+        private async void CheckUpdateButton_Click(object sender, RoutedEventArgs e)
+        {
+            CheckUpdateButton.IsEnabled = false;
+            CheckUpdateButton.Content = "Checking...";
+            try
+            {
+                var app = (App)System.Windows.Application.Current;
+                await app.CheckForUpdatesAsync(isManual: true);
+            }
+            finally
+            {
+                CheckUpdateButton.IsEnabled = true;
+                CheckUpdateButton.Content = "Check Update";
+            }
+        }
+
         // 點擊儲存按鈕的事件
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
             // 1. 儲存低電量通知與 AirPods 設定
+            APP.Properties.Settings.Default.AutoCheckUpdate = AutoCheckUpdateCheckBox.IsChecked == true;
             APP.Properties.Settings.Default.EnableConnectNotification = ConnectNotifyCheckBox.IsChecked == true;
             APP.Properties.Settings.Default.EnableLowBatteryNotification = LowBatteryNotifyCheckBox.IsChecked == true;
             APP.Properties.Settings.Default.LowBatteryThreshold = (int)ThresholdSlider.Value;
