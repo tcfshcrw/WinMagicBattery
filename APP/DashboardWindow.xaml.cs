@@ -1,16 +1,44 @@
 ﻿using System;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace MagicKeyboardMonitor
 {
     public partial class DashboardWindow : Window
     {
+        private readonly DispatcherTimer _autoHideTimer;
+
         public DashboardWindow()
         {
             InitializeComponent();
+            _autoHideTimer = new DispatcherTimer();
+            _autoHideTimer.Tick += (_, _) =>
+            {
+                _autoHideTimer.Stop();
+                this.Hide();
+            };
             SizeChanged += (_, _) => PositionAtBottomRight();
             PositionAtBottomRight();
+        }
+
+        public void ShowInteractive()
+        {
+            _autoHideTimer.Stop();
+            this.ShowActivated = true;
+            this.Show();
+            this.Activate();
+            PositionAtBottomRight();
+        }
+
+        public void ShowAutoPopup(int durationSeconds = 5)
+        {
+            _autoHideTimer.Stop();
+            this.ShowActivated = false;
+            this.Show();
+            PositionAtBottomRight();
+            _autoHideTimer.Interval = TimeSpan.FromSeconds(durationSeconds);
+            _autoHideTimer.Start();
         }
 
         // 精準計算右下角位置
@@ -105,6 +133,7 @@ namespace MagicKeyboardMonitor
         // 當視窗失去焦點（使用者點了其他地方）時，自動隱藏視窗
         private void Window_Deactivated(object sender, EventArgs e)
         {
+            _autoHideTimer.Stop();
             this.Hide();
         }
     }

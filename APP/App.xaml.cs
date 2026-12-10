@@ -89,8 +89,19 @@ namespace MagicKeyboardMonitor
             // 更新最新電量並顯示
             _dashboardWindow.UpdateBattery(_currentBatteryLevel);
             _dashboardWindow.UpdateAirPods(_currentAirPodsState, APP.Properties.Settings.Default.EnableAirPodsMonitor);
-            _dashboardWindow.Show();
-            _dashboardWindow.Activate(); // 讓視窗取得焦點，這樣點其他地方才能觸發 Deactivated 自動隱藏
+            _dashboardWindow.ShowInteractive();
+        }
+
+        private void ShowDashboardConnectPopup()
+        {
+            if (_dashboardWindow == null)
+            {
+                _dashboardWindow = new DashboardWindow();
+            }
+
+            _dashboardWindow.UpdateBattery(_currentBatteryLevel);
+            _dashboardWindow.UpdateAirPods(_currentAirPodsState, APP.Properties.Settings.Default.EnableAirPodsMonitor);
+            _dashboardWindow.ShowAutoPopup(5);
         }
 
         public void StartBatteryMonitor(int targetPid)
@@ -245,11 +256,7 @@ namespace MagicKeyboardMonitor
             if (now - _lastKeyboardConnectNotifyUtc < ConnectNotifyCooldown) return;
 
             _lastKeyboardConnectNotifyUtc = now;
-            _notifyIcon?.ShowBalloonTip(
-                4000,
-                "WinMagicBattery",
-                $"Magic Keyboard Connected — Battery: {batteryLevel}%",
-                ToolTipIcon.Info);
+            ShowDashboardConnectPopup();
         }
 
         private void TryNotifyAirPodsConnected(AirPodsState state)
@@ -260,15 +267,7 @@ namespace MagicKeyboardMonitor
             if (now - _lastAirPodsConnectNotifyUtc < ConnectNotifyCooldown) return;
 
             _lastAirPodsConnectNotifyUtc = now;
-            string detail = state.IsSinglePod
-                ? $"Battery: {FormatPodShort(state.SinglePodBattery)}"
-                : $"Left: {FormatPodShort(state.LeftBattery)}, Right: {FormatPodShort(state.RightBattery)}, Case: {FormatPodShort(state.CaseBattery)}";
-
-            _notifyIcon?.ShowBalloonTip(
-                4000,
-                "WinMagicBattery",
-                $"{state.ModelName} Connected — {detail}",
-                ToolTipIcon.Info);
+            ShowDashboardConnectPopup();
         }
 
         private bool CheckLowBatteryNotification(int batteryLevel)
