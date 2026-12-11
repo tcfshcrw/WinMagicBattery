@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows;
 using System.Windows.Forms;
 using Application = System.Windows.Application;
@@ -48,6 +48,13 @@ namespace MagicKeyboardMonitor
 
             // 綁定滑鼠點擊事件 (用來捕捉左鍵)
             _notifyIcon.MouseClick += OnTrayIconClicked;
+
+            if (APP.Properties.Settings.Default.UpgradeRequired)
+            {
+                APP.Properties.Settings.Default.Upgrade();
+                APP.Properties.Settings.Default.UpgradeRequired = false;
+                APP.Properties.Settings.Default.Save();
+            }
 
             // 自動啟動邏輯
             int savedPid = APP.Properties.Settings.Default.TargetPid;
