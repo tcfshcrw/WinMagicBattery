@@ -123,14 +123,14 @@ namespace MagicKeyboardMonitor
         {
             string updateRoot = Path.Combine(Path.GetTempPath(), "WinMagicBattery_Update");
             string zipPath = Path.Combine(updateRoot, "update.zip");
-            string extractDir = Path.Combine(updateRoot, "extracted");
+            string stagedExePath = Path.Combine(updateRoot, "WinMagicBattery.exe");
             string scriptPath = Path.Combine(updateRoot, "apply_update.ps1");
 
             if (Directory.Exists(updateRoot))
             {
                 Directory.Delete(updateRoot, recursive: true);
             }
-            Directory.CreateDirectory(extractDir);
+            Directory.CreateDirectory(updateRoot);
 
             using (var stream = await Http.GetStreamAsync(downloadUrl))
             using (var fileStream = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -138,23 +138,50 @@ namespace MagicKeyboardMonitor
                 await stream.CopyToAsync(fileStream);
             }
 
-            ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
+            using (var archive = ZipFile.OpenRead(zipPath))
+            {
+                ZipArchiveEntry? exeEntry = null;
+                foreach (var entry in archive.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.Name))
+                    {
+                        continue;
+                    }
+
+                    if (entry.Name.Equals("WinMagicBattery.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        exeEntry = entry;
+                        break;
+                    }
+
+                    if (exeEntry == null && entry.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        exeEntry = entry;
+                    }
+                }
+
+                if (exeEntry == null)
+                {
+                    throw new InvalidDataException("No executable found in the update archive.");
+                }
+
+                exeEntry.ExtractToFile(stagedExePath, overwrite: true);
+            }
 
             string targetDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             string preferredExe = Path.Combine(targetDir, "WinMagicBattery.exe");
-            string fallbackExe = Environment.ProcessPath ?? preferredExe;
+            string targetExe = !string.IsNullOrWhiteSpace(Environment.ProcessPath)
+                && Environment.ProcessPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? Environment.ProcessPath
+                : preferredExe;
             int currentPid = Environment.ProcessId;
 
             string script = $@"
 $ErrorActionPreference = 'SilentlyContinue'
 Wait-Process -Id {currentPid} -Timeout 15
 Start-Sleep -Milliseconds 500
-Copy-Item -Path '{EscapePsSingleQuotes(extractDir)}\*' -Destination '{EscapePsSingleQuotes(targetDir)}' -Recurse -Force
-if (Test-Path '{EscapePsSingleQuotes(preferredExe)}') {{
-    Start-Process -FilePath '{EscapePsSingleQuotes(preferredExe)}'
-}} else {{
-    Start-Process -FilePath '{EscapePsSingleQuotes(fallbackExe)}'
-}}
+Copy-Item -Path '{EscapePsSingleQuotes(stagedExePath)}' -Destination '{EscapePsSingleQuotes(targetExe)}' -Force
+Start-Process -FilePath '{EscapePsSingleQuotes(targetExe)}'
 Start-Sleep -Seconds 2
 Remove-Item -Path '{EscapePsSingleQuotes(updateRoot)}' -Recurse -Force
 ";
